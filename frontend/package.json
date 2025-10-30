@@ -6,24 +6,34 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "serve": "serve -l 5174 dist",
+    "test": "vitest run",
+    "test:ui": "vitest"
   },
   "dependencies": {
     "axios": "^1.7.7",
     "chart.js": "^4.4.4",
+    "clsx": "^2.1.1",
     "react": "^18.3.1",
     "react-chartjs-2": "^5.2.0",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.26.2"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.2.0",
     "@types/node": "^22.7.5",
     "@types/react": "^18.3.8",
     "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.2.1",
     "autoprefixer": "^10.4.20",
+    "jsdom": "^25.0.1",
     "postcss": "^8.4.47",
+    "serve": "^14.2.1",
     "tailwindcss": "^3.4.13",
     "typescript": "^5.6.3",
-    "vite": "^7.1.12"
+    "vite": "^5.4.8",
+    "vitest": "^2.1.4"
   }
 }

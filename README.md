@@ -2,25 +2,27 @@
 
 Full-stack app to create forecasting questions and draw probability distributions.
 
-## Requirements
-- Backend: Django + DRF
+## Tech Stack
+- Backend: Django + Django REST Framework
 - Frontend: React + TypeScript (Vite)
-- Charts: Chart.js via react-chartjs-2
+- Charts: Chart.js (via react-chartjs-2)
 - Styling: TailwindCSS
+- HTTP: Axios
 
-## Running locally
+## Quickstart
 
-### Backend
+### 1) Backend (Django)
 ```
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py runserver
+python manage.py runserver 127.0.0.1:8000
 ```
-The API will be available at `http://localhost:8000/api/`.
+API base URL: `http://127.0.0.1:8000/api/`
 
-### Frontend
+### 2) Frontend (Vite)
+Dev mode with proxy to `/api` (expects backend at 8000):
 ```
 cd frontend
 npm install
@@ -28,37 +30,76 @@ npm run dev
 ```
 Open `http://localhost:5173/` in your browser.
 
+If you prefer a production build and a static server:
+```
+cd frontend
+npm install
+npm run build
+# Serve the built files from dist/ with any static server, e.g.:
+python3 -m http.server 5173 --directory dist
+```
+Note: When serving a static build, Vite's dev proxy is not active. Ensure the frontend points to an absolute API URL (see below).
+
+## Configuration
+
+- Vite proxy: `frontend/vite.config.ts` proxies `/api` to `http://localhost:8000` in dev.
+- Axios base URL: `frontend/src/api/client.ts`.
+  - For dev with proxy: `baseURL: '/api'` (default).
+  - For static build (no proxy): set to the backend address, e.g.
+    ```ts
+    export const api = axios.create({
+      baseURL: 'http://127.0.0.1:8000/api',
+      headers: { 'Content-Type': 'application/json' },
+    })
+    ```
+
 ## API Endpoints
 - `GET /api/questions` – list questions
 - `POST /api/questions` – create question `{ title, description? }`
-- `GET /api/questions/:id` – question detail, includes `latest_distribution`
+- `GET /api/questions/:id` – question detail (includes `latest_distribution`)
 - `POST /api/distributions` – save distribution `{ question, data: [{x,y}] }`
 
-## Architecture decisions
-- SQLite for simplicity. Switchable via Django settings if needed.
-- `Question` and `Distribution` models. Distribution `data` stored as JSON array of points.
-- Question detail includes only the latest distribution to satisfy UI needs while keeping API simple.
-- CORS enabled for local dev and proxied via Vite `/api`.
-- Frontend structured as `src/api`, `src/components`, `src/pages`, `src/types`.
-- Interactive drawing uses Chart.js events. We map mouse position to \(x\) index and \(y\in[0,1]\).
+## How it works
+1. Create questions on the list page (title required, description optional).
+2. Open a question detail page to draw a probability curve (x=0..100, y∈[0,1]).
+3. Click "Save Distribution" to persist the drawn points. The latest saved curve is displayed alongside the question.
 
-## How the app works (end-to-end)
-1. On the list page, user creates questions. Frontend calls `POST /api/questions`.
-2. The list page fetches `GET /api/questions` and displays all questions.
-3. On the detail page, a Chart.js line chart appears. The user clicks/drags to draw probability values along a fixed domain (0–100).
-4. Clicking "Save Distribution" sends `{questionId, points}` to `POST /api/distributions`.
-5. The backend stores the distribution and the detail page refreshes `GET /api/questions/:id` showing the latest saved distribution.
+## Validation
+- Backend:
+  - Question title required (trimmed, ≤255).
+  - Distribution data must be a non-empty list of points with `x∈[0,100]`, `y∈[0,1]`.
+- Frontend:
+  - Question form validates title presence/length.
+  - Distribution save checks that at least one `y>0` and all `y∈[0,1]`.
 
-## Libraries used and why
-- Django REST Framework: quick, reliable REST APIs with serializers and generic views.
-- django-cors-headers: CORS during local development.
-- React + Vite + TypeScript: fast DX, type safety, and modern tooling.
-- Chart.js + react-chartjs-2: robust charting with React integration and event hooks for interaction.
-- Axios: ergonomic HTTP client with interceptors capability.
-- TailwindCSS: rapid, consistent styling.
+## Testing
+- Backend tests (Django):
+```
+cd backend
+source .venv/bin/activate
+python manage.py test
+```
+- Frontend tests (Vitest + RTL):
+```
+cd frontend
+npm install
+npm run test
+```
 
-## Data flow
-- Frontend -> Backend: Axios hits `/api` endpoints (Vite proxy to `localhost:8000`).
-- Backend models: `Question(id, title, description)`, `Distribution(id, question_id, data)`.
-- Question detail serializer embeds `latest_distribution` for immediate display.
-- Distribution `data` is an ordered list of `{x, y}` points forming the curve drawn by the user.
+## Troubleshooting
+- Port already in use:
+  - Backend: `python manage.py runserver 127.0.0.1:8001`
+  - Frontend dev server: run with `--port` (e.g., 5174) or change in `vite.config.ts`.
+- Static build cannot reach API:
+  - Use absolute `baseURL` in `src/api/client.ts` (see Configuration), rebuild, and re-serve `dist/`.
+- Node permission/cache issues:
+  - Consider using a project-local npm cache: `npm install --cache ./.npm-cache`.
+
+## Project Structure
+- Backend: `config/` (settings, URLs) and `core/` (models, serializers, views, urls).
+- Frontend: `src/api`, `src/components`, `src/pages`, `src/types`.
+
+## Notes & Simplifications
+- SQLite for local development.
+- Latest distribution only is embedded in question detail for simplicity.
+- The interactive drawing uses Chart.js events; we map pointer position to the fixed x-domain and clamp y to [0,1].

@@ -13,6 +13,7 @@ import {
 } from 'chart.js'
 import { Line } from 'react-chartjs-2'
 import type { DistributionPoint } from '@/types'
+import type { Chart as ChartInstance, ChartEvent, ChartData, ChartOptions } from 'chart.js'
 
 ChartJS.register(LineController, LineElement, PointElement, LinearScale, Title, Tooltip, Legend, Filler, CategoryScale)
 
@@ -31,7 +32,7 @@ export default function ProbabilityChart({ initial, onChange }: Props) {
   // Build domain 0..100 for simplicity
   const labels = useMemo(() => Array.from({ length: DEFAULT_X_POINTS }, (_, i) => i), [])
   const [points, setPoints] = useState<number[]>(() => {
-    if (initial && initial.length) {
+    if (initial?.length) {
       const arr = new Array(DEFAULT_X_POINTS).fill(0)
       initial.forEach(({ x, y }) => {
         const xi = clamp(Math.round(x), 0, DEFAULT_X_POINTS - 1)
@@ -48,16 +49,34 @@ export default function ProbabilityChart({ initial, onChange }: Props) {
 
   const isMouseDown = useRef(false)
 
-  function setPointFromEvent(evt: any) {
-    const chart = evt.chart as ChartJS
+  function setPointFromEvent(chart: ChartInstance, event: ChartEvent) {
     const area = chart.chartArea
     if (!area) return
+
     const xScale = chart.scales.x
     const yScale = chart.scales.y
-    const x = Math.round(xScale.getValueForPixel(evt.x))
-    const yValue = yScale.getValueForPixel(evt.y)
-    const y = clamp(Number(yValue), 0, 1)
+
+    // Try to get pixel coordinates from ChartEvent; fallback to native event offsets
+    const ev = event as unknown as { x?: number; y?: number; native?: MouseEvent | TouchEvent }
+    let xPixel = typeof ev.x === 'number' ? ev.x : undefined
+    let yPixel = typeof ev.y === 'number' ? ev.y : undefined
+
+    if ((xPixel === undefined || yPixel === undefined) && ev.native instanceof MouseEvent) {
+      xPixel = ev.native.offsetX
+      yPixel = ev.native.offsetY
+    }
+
+    if (xPixel === undefined || yPixel === undefined) return
+
+    const xVal = xScale.getValueForPixel(xPixel)
+    const yVal = yScale.getValueForPixel(yPixel)
+
+    if (typeof xVal !== 'number' || typeof yVal !== 'number') return
+
+    const x = Math.round(xVal)
+    const y = clamp(yVal, 0, 1)
     const xi = clamp(x, 0, DEFAULT_X_POINTS - 1)
+
     setPoints((prev) => {
       const next = prev.slice()
       next[xi] = y
@@ -65,7 +84,7 @@ export default function ProbabilityChart({ initial, onChange }: Props) {
     })
   }
 
-  const data = {
+  const data: ChartData<'line'> = {
     labels,
     datasets: [
       {
@@ -80,7 +99,7 @@ export default function ProbabilityChart({ initial, onChange }: Props) {
     ],
   }
 
-  const options: any = {
+  const options: ChartOptions<'line'> = {
     responsive: true,
     maintainAspectRatio: false,
     animation: false,
@@ -95,18 +114,20 @@ export default function ProbabilityChart({ initial, onChange }: Props) {
       y: {
         min: 0,
         max: 1,
-        ticks: { callback: (v: number) => `${Math.round(v * 100)}%` },
+        ticks: {
+          callback: (tickValue: string | number) => `${Math.round(Number(tickValue) * 100)}%`,
+        },
       },
     },
     plugins: {
       legend: { display: false },
       tooltip: { enabled: false },
     },
-    onClick: (_: any, __: any, evt: any) => {
-      setPointFromEvent(evt.native)
+    onClick: (event, _elements, chart) => {
+      setPointFromEvent(chart, event)
     },
-    onHover: (_: any, __: any, evt: any) => {
-      if (isMouseDown.current) setPointFromEvent(evt.native)
+    onHover: (event, _elements, chart) => {
+      if (isMouseDown.current) setPointFromEvent(chart, event)
     },
     events: ['mousemove', 'mouseout', 'click', 'touchstart', 'touchmove'],
   }
@@ -114,11 +135,13 @@ export default function ProbabilityChart({ initial, onChange }: Props) {
   return (
     <div
       className="h-64 select-none"
-      onMouseDown={() => (isMouseDown.current = true)}
-      onMouseUp={() => (isMouseDown.current = false)}
-      onMouseLeave={() => (isMouseDown.current = false)}
+      role="application"
+      aria-label="Probability drawing area"
+      onMouseDown={() => { isMouseDown.current = true }}
+      onMouseUp={() => { isMouseDown.current = false }}
+      onMouseLeave={() => { isMouseDown.current = false }}
     >
-      <Line data={data as any} options={options} />
+      <Line data={data} options={options} />
       <div className="text-xs text-gray-500 mt-2">Click or drag to draw. Y-axis is probability (0-100%).</div>
     </div>
   )
